@@ -13,6 +13,23 @@ except ImportError:  # pragma: no cover - optional dependency
     OpenAI = None
 
 
+DEFAULT_KIMI_TIMEOUT_SECONDS = 15
+
+
+def _resolve_timeout_seconds() -> int:
+    raw_value = (
+        clean_env_value(os.environ.get("AUTOSCOPE_LLM_TIMEOUT_SECONDS", ""))
+        or clean_env_value(os.environ.get("KIMI_TIMEOUT_SECONDS", ""))
+    )
+    if not raw_value:
+        return DEFAULT_KIMI_TIMEOUT_SECONDS
+    try:
+        parsed = int(float(raw_value))
+    except ValueError:
+        return DEFAULT_KIMI_TIMEOUT_SECONDS
+    return parsed if parsed > 0 else DEFAULT_KIMI_TIMEOUT_SECONDS
+
+
 class KimiAdapter:
     DEFAULT_BASE_URLS = (
         "https://api.moonshot.cn/v1",
@@ -34,7 +51,11 @@ class KimiAdapter:
         self._base_urls = (configured_base,) if configured_base else self.DEFAULT_BASE_URLS
         self._openai_client = None
         if OpenAI is not None:
-            self._openai_client = OpenAI(api_key=self._api_key, base_url=self._base_urls[0])
+            self._openai_client = OpenAI(
+                api_key=self._api_key,
+                base_url=self._base_urls[0],
+                timeout=self._timeout,
+            )
 
     def complete(self, messages: List[Dict]) -> str:
         if self._openai_client is not None:
@@ -42,6 +63,7 @@ class KimiAdapter:
                 model=self._model,
                 messages=messages,
                 temperature=self.DEFAULT_TEMPERATURE,
+                timeout=self._timeout,
             )
             return response.choices[0].message.content or ""
 
@@ -97,6 +119,9 @@ def build_default_agent(force_heuristic: bool = False, verbose: bool = False) ->
         or clean_env_value(os.environ.get("MOONSHOT_BASE_URL", ""))
         or None
     )
+    timeout = _resolve_timeout_seconds()
     if verbose:
-        print(f"Using Kimi model: {model}")
-    return AutoScopeAgent(llm_client=KimiAdapter(api_key=api_key, model=model, base_url=base_url))
+        print(f"Using Kimi model: {model} (timeout: {timeout}s)", flush=True)
+    return AutoScopeAgent(
+        llm_client=KimiAdapter(api_key=api_key, model=model, base_url=base_url, timeout=timeout)
+    )

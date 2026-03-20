@@ -14,7 +14,10 @@ MOONSHOT_API_KEY=your_key
 KIMI_MODEL=kimi-k2.5
 KIMI_BASE_URL=
 MOONSHOT_BASE_URL=
+AUTOSCOPE_LLM_TIMEOUT_SECONDS=15
 ```
+
+If the Kimi request times out or fails, AutoScope now falls back to heuristic analysis for the rest of that run instead of hanging on every binary-search round.
 
 ## Build
 
@@ -102,6 +105,15 @@ report = AutoScopeAgent().run(
 )
 
 print(report.summary())
+```
+
+## Tests
+
+Run the built-in regression suite from the repo root:
+
+```bash
+cd /Users/yuxiongxiong/workspace/agents/debugger
+python3 -m unittest discover -s tests -v
 ```
 
 ## Demo

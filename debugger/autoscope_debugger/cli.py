@@ -65,6 +65,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         command_env_overrides=parse_env_overrides(args.env),
         entry_file=args.entry_file,
         entry_function=args.entry_function,
+        emit_progress=args.output != "json",
     )
 
     if args.output in {"summary", "both"}:

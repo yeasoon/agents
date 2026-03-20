@@ -537,6 +537,7 @@ class AutoScopeAgent:
 
     def __init__(self, llm_client=None):
         self._llm = LLMInterface(llm_client) if llm_client else None
+        self._llm_disabled_reason = ""
 
     def run(
         self,
@@ -547,7 +548,9 @@ class AutoScopeAgent:
         command_env_overrides: Optional[Dict[str, str]] = None,
         entry_file: Optional[str] = None,
         entry_function: Optional[str] = None,
+        emit_progress: bool = True,
     ) -> "DebugReport":
+        self._llm_disabled_reason = ""
         project_root_path = Path(project_root).resolve()
         if not project_root_path.exists():
             raise FileNotFoundError(f"Project root not found: {project_root}")
@@ -612,17 +615,18 @@ class AutoScopeAgent:
         if not session.ordered_chain:
             raise RuntimeError("No user-code call chain could be derived from the failing command.")
 
-        print(f"\n{'=' * 72}")
-        print("AutoScope Binary Debugger")
-        print(f"{'=' * 72}")
-        print(f"Project root : {session.project_root}")
-        print(f"Command      : {session.failing_command}")
-        print(f"Entry file   : {session.entry_file}")
-        print(f"Entry func   : {session.entry_function}")
-        print(f"Entry source : {session.entry_source}")
-        print(f"Chain source : {session.chain_source}")
-        print(f"Chain size   : {len(session.ordered_chain)}")
-        print(f"{'=' * 72}\n")
+        if emit_progress:
+            print(f"\n{'=' * 72}")
+            print("AutoScope Binary Debugger")
+            print(f"{'=' * 72}")
+            print(f"Project root : {session.project_root}")
+            print(f"Command      : {session.failing_command}")
+            print(f"Entry file   : {session.entry_file}")
+            print(f"Entry func   : {session.entry_function}")
+            print(f"Entry source : {session.entry_source}")
+            print(f"Chain source : {session.chain_source}")
+            print(f"Chain size   : {len(session.ordered_chain)}")
+            print(f"{'=' * 72}\n")
 
         left = 0
         right = len(session.ordered_chain) - 1
@@ -652,6 +656,7 @@ class AutoScopeAgent:
                 trace_entries=trace_entries,
                 trace_summary=trace_summary,
                 command_result=command_result,
+                emit_progress=emit_progress,
             )
             record = DecisionRecord(
                 round_index=round_index,
@@ -1351,18 +1356,37 @@ class AutoScopeAgent:
         trace_entries: List[Dict],
         trace_summary: Dict[str, Any],
         command_result: CommandResult,
+        emit_progress: bool = False,
     ) -> Tuple[str, str, float, str]:
-        if self._llm:
-            analysis = self._llm_analyse(
-                session,
-                search_range,
-                observed_node_id,
-                trace_entries,
-                trace_summary,
-                command_result,
-            )
-            decision, reason, confidence = self._parse_llm_decision(analysis)
-            return decision, reason, confidence, analysis
+        if self._llm and not self._llm_disabled_reason:
+            try:
+                analysis = self._llm_analyse(
+                    session,
+                    search_range,
+                    observed_node_id,
+                    trace_entries,
+                    trace_summary,
+                    command_result,
+                )
+                decision, reason, confidence = self._parse_llm_decision(analysis)
+                return decision, reason, confidence, analysis
+            except Exception as exc:
+                self._llm_disabled_reason = str(exc)
+                if emit_progress:
+                    print(
+                        f"LLM analysis failed for {observed_node_id}: {exc}. "
+                        "Falling back to heuristic analysis for the rest of this run.",
+                        flush=True,
+                    )
+                decision, reason, confidence = self._heuristic_decision(
+                    observed_node_id, trace_entries, trace_summary, command_result
+                )
+                return (
+                    decision,
+                    f"LLM fallback after error: {exc}. {reason}",
+                    confidence,
+                    f"LLM_ERROR: {exc}",
+                )
         decision, reason, confidence = self._heuristic_decision(
             observed_node_id, trace_entries, trace_summary, command_result
         )
