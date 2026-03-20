@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autoscope-debugger"
+version = "0.1.0"
+description = "Command-driven binary-search debugger for Python projects."
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [
+  { name = "OpenAI Codex" }
+]
+dependencies = []
+
+[project.optional-dependencies]
+kimi = ["openai>=1.30.0"]
+
+[project.scripts]
+autoscope-debugger = "autoscope_debugger.cli:main"
+
+[tool.setuptools]
+py-modules = ["agent"]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["autoscope_debugger*"]
